@@ -1,4 +1,4 @@
-# bases-de-datos-from-scratch
+# Bases de Datos
 
 **La teoría de bases de datos paso a paso: del modelo relacional de Codd al lakehouse, con una base de datos hecha a mano en el camino.**
 
