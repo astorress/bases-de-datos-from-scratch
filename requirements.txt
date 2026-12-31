@@ -1,0 +1,28 @@
+# Notebooks
+jupyterlab==4.7.0
+ipykernel
+nbformat
+nbclient
+jupytext
+
+# Cálculo y gráficos
+numpy
+pandas==3.1.2
+matplotlib==3.11.2
+
+# Clientes de cada motor
+psycopg[binary]==3.3.11
+pymongo==4.20.3
+redis==8.2.1
+cassandra-driver==3.30.1
+neo4j==6.4.1
+boto3==1.45.11
+
+# Analítica: columnar, archivos abiertos y lakehouse
+duckdb==2.0.1
+pyarrow==27.0.0
+deltalake==1.7.0
+
+# Calidad
+pytest
+ruff

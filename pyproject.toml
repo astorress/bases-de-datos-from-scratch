@@ -1,0 +1,14 @@
+[project]
+name = "bases-de-datos-from-scratch"
+version = "0.1.0"
+description = "Teoría de bases de datos paso a paso: relacional, NoSQL y analítica, con una base de datos hecha a mano"
+requires-python = ">=3.13"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+cache_dir = "/tmp/pytest_cache"
+
+[tool.ruff]
+line-length = 110
+cache-dir = "/tmp/ruff_cache"

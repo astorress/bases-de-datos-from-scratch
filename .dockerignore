@@ -1,0 +1,6 @@
+.git
+data
+docs
+notebooks
+**/__pycache__
+**/.ipynb_checkpoints

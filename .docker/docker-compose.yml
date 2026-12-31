@@ -1,0 +1,173 @@
+# Nombre propio del proyecto: sin esto, Compose usaría el de la carpeta (".docker")
+# y se mezclaría en Docker Desktop con otros repos que siguen el mismo patrón.
+name: bases-de-datos
+
+# Los motores están en perfiles para no gastar memoria en lo que no usas:
+#   (sin perfil)  lab + PostgreSQL
+#   nosql         Redis, MongoDB, Cassandra, Neo4j
+#   lake          RustFS (almacenamiento S3)
+# `make up-redis`, `make up-mongo`… encienden uno solo y apagan los demás.
+# Ninguno arranca por su cuenta al abrir Docker, y todos tienen tope de CPU y memoria.
+# Los puertos solo escuchan en tu computador (127.0.0.1) y no son los de siempre,
+# para no chocar con otra base que ya tengas corriendo.
+services:
+
+  lab:
+    container_name: 'BasesDeDatosLab'
+    build:
+      context: ..
+      dockerfile: .docker/Dockerfile
+      target: img-lab
+    env_file:
+      - ../.envs/lab.env
+    ports:
+      - 127.0.0.1:8890:8890   # JupyterLab
+    volumes:
+      - ..:/app
+      - bases-de-datos-bashhistory:/commandhistory
+    working_dir: /app
+    mem_limit: 3g
+    cpus: 4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ['sleep', 'infinity']
+    init: true
+
+  # ─── Relacional (OLTP) ─────────────────────────────────────────
+  postgres:
+    container_name: 'BasesDeDatosPostgres'
+    image: postgres:18.7
+    cpus: 2
+    env_file:
+      - ../.envs/postgres.env
+    # wal_level=logical permite ver los cambios que salen del WAL (notebook 23)
+    command: ['postgres', '-c', 'wal_level=logical', '-c', 'shared_buffers=256MB']
+    ports:
+      - 127.0.0.1:5450:5432
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    mem_limit: 1g
+    shm_size: 256mb
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 60s
+      timeout: 3s
+      retries: 30
+      start_period: 120s
+      start_interval: 3s
+
+  # ─── NoSQL ─────────────────────────────────────────────────────
+  redis:
+    profiles: [nosql]
+    container_name: 'BasesDeDatosRedis'
+    image: redis:8.12.2-alpine
+    cpus: 1
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - 127.0.0.1:6390:6379
+    volumes:
+      - redis-data:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 60s
+      timeout: 3s
+      retries: 30
+      start_period: 120s
+      start_interval: 3s
+
+  # Replica set de un solo nodo: MongoDB lo exige para usar transacciones.
+  mongo:
+    profiles: [nosql]
+    container_name: 'BasesDeDatosMongo'
+    image: mongo:9.0.9
+    cpus: 2
+    command: ['mongod', '--replSet', 'rs0', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.25']
+    ports:
+      - 127.0.0.1:27020:27017
+    volumes:
+      - mongo-data:/data/db
+    mem_limit: 1g
+    healthcheck:
+      # La primera vez inicia el replica set; después solo comprueba que hay primario
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval
+          "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) };
+          quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 60s
+      timeout: 10s
+      retries: 30
+      start_period: 120s
+      start_interval: 3s
+
+  cassandra:
+    profiles: [nosql]
+    container_name: 'BasesDeDatosCassandra'
+    image: cassandra:5.0.9
+    cpus: 2
+    environment:
+      - MAX_HEAP_SIZE=512M
+      - HEAP_NEWSIZE=128M
+      - CASSANDRA_CLUSTER_NAME=libreria
+    ports:
+      - 127.0.0.1:9043:9042
+    volumes:
+      - cassandra-data:/var/lib/cassandra
+    mem_limit: 1536m
+    healthcheck:
+      test: ['CMD-SHELL', 'cqlsh -e "SELECT now() FROM system.local" > /dev/null']
+      interval: 60s
+      timeout: 10s
+      retries: 30
+      start_period: 120s
+      start_interval: 3s
+
+  neo4j:
+    profiles: [nosql]
+    container_name: 'BasesDeDatosNeo4j'
+    image: neo4j:2026.11.0
+    cpus: 2
+    env_file:
+      - ../.envs/neo4j.env
+    ports:
+      - 127.0.0.1:7475:7474   # Neo4j Browser
+      - 127.0.0.1:7688:7687   # Bolt
+    volumes:
+      - neo4j-data:/data
+    mem_limit: 1536m
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q --spider http://localhost:7474 || exit 1']
+      interval: 60s
+      timeout: 5s
+      retries: 40
+      start_period: 120s
+      start_interval: 3s
+
+  # ─── Data lake ─────────────────────────────────────────────────
+  # Almacenamiento de objetos compatible con S3. RustFS en lugar de MinIO: el
+  # repositorio de MinIO se archivó en 2026 y ya no publica imágenes.
+  rustfs:
+    profiles: [lake]
+    container_name: 'BasesDeDatosRustFS'
+    image: rustfs/rustfs:1.0.7
+    cpus: 1
+    env_file:
+      - ../.envs/rustfs.env
+    ports:
+      - 127.0.0.1:9100:9000   # API S3
+      - 127.0.0.1:9101:9001   # Consola web
+    volumes:
+      - rustfs-data:/data
+    mem_limit: 512m
+
+volumes:
+  bases-de-datos-bashhistory:
+  postgres-data:
+  redis-data:
+  mongo-data:
+  cassandra-data:
+  neo4j-data:
+  rustfs-data:

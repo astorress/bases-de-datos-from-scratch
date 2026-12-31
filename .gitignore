@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.vscode/
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+
+# Lo que generan los notebooks y minidb al correr
+data/
